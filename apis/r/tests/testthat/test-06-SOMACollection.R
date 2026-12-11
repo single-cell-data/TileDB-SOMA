@@ -343,3 +343,95 @@ test_that("SOMACollection$is_relative", {
   expect_true(collection$is_relative("sdf_rel"))
   expect_false(collection$is_relative("sdf_abs"))
 })
+
+test_that("SOMACollection add_new_*() members are relative by default", {
+  uri <- withr::local_tempdir("collection-add-new-relative")
+  collection <- SOMACollectionCreate(uri)
+  withr::defer(collection$close())
+
+  collection$add_new_collection(
+    SOMACollectionCreate(file.path(uri, "collection")),
+    "collection"
+  )$close()
+  collection$add_new_dataframe(
+    "dataframe",
+    schema = arrow::schema(
+      arrow::field("soma_joinid", arrow::int64(), nullable = FALSE),
+      arrow::field("value", arrow::int32())
+    ),
+    index_column_names = "soma_joinid",
+    domain = list(soma_joinid = c(0L, 100L))
+  )$close()
+  collection$add_new_dense_ndarray(
+    "dense",
+    type = arrow::int32(),
+    shape = c(10L, 10L)
+  )$close()
+  collection$add_new_sparse_ndarray(
+    "sparse",
+    type = arrow::int32(),
+    shape = c(10L, 10L)
+  )$close()
+  collection$close()
+
+  collection <- SOMACollectionOpen(uri, mode = "READ")
+  members <- c("collection", "dataframe", "dense", "sparse")
+  expect_setequal(collection$names(), members)
+  for (member in members) {
+    expect_true(collection$is_relative(member), info = member)
+    expect_true(collection$get(member)$exists(), info = member)
+  }
+})
+
+test_that("SOMACollection$set() chooses relative or absolute by default", {
+  root <- withr::local_tempdir("collection-set-relative")
+  uri <- file.path(root, "collection")
+  collection <- SOMACollectionCreate(uri)
+  withr::defer(collection$close())
+
+  # Objects stored beneath the collection and outside of it
+  inside <- create_and_populate_soma_dataframe(file.path(uri, "inside"))
+  nested <- create_and_populate_soma_dataframe(file.path(uri, "a", "nested"))
+  outside <- create_and_populate_soma_dataframe(file.path(root, "outside"))
+  # Shares a prefix with the collection's URI but is not beneath it
+  sibling <- create_and_populate_soma_dataframe(paste0(uri, "-sibling"))
+
+  # Default: relative when the object is beneath the collection
+  collection$set(inside, name = "inside")
+  collection$set(nested, name = "nested")
+  # Default: absolute when the object is not beneath the collection
+  collection$set(outside, name = "outside")
+  collection$set(sibling, name = "sibling")
+  # Explicit values are respected
+  collection$set(inside, name = "inside_rel", relative = TRUE)
+  collection$set(inside, name = "inside_abs", relative = FALSE)
+
+  # Explicitly requesting a relative URI errors when it is not possible
+  expect_error(
+    collection$set(outside, name = "outside_rel", relative = TRUE),
+    "no common parent"
+  )
+  expect_error(
+    collection$set(inside, name = "invalid", relative = "yes"),
+    "'relative' must be TRUE, FALSE, or NULL"
+  )
+  collection$close()
+
+  collection <- SOMACollectionOpen(uri, mode = "READ")
+  expect_setequal(
+    collection$names(),
+    c("inside", "nested", "outside", "sibling", "inside_rel", "inside_abs")
+  )
+  expect_true(collection$is_relative("inside"))
+  expect_true(collection$is_relative("nested"))
+  expect_false(collection$is_relative("outside"))
+  expect_false(collection$is_relative("sibling"))
+  expect_true(collection$is_relative("inside_rel"))
+  expect_false(collection$is_relative("inside_abs"))
+
+  # All members resolve to readable objects
+  for (member in collection$names()) {
+    expect_s3_class(collection$get(member), "SOMADataFrame")
+    expect_equal(collection$get(member)$read()$concat()$num_rows, 10L, info = member)
+  }
+})

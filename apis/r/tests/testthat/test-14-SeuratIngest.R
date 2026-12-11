@@ -525,6 +525,47 @@ test_that("Write Seurat with v3 and v5 assays", {
   expect_true(all(obs_hints %in% experiment$obs$colnames()))
 })
 
+test_that("Write Seurat v5 with ragged layers uses relative members", {
+  skip_if(!extended_tests())
+  skip_if_not_installed("SeuratObject", minimum_version = "5.0.2")
+
+  # Seurat v5 object with a ragged layer and command logs; these were
+  # previously added to their parent collections with absolute URIs
+  pbmc_small <- get_data("pbmc_small", package = "SeuratObject")
+  suppressWarnings(
+    pbmc_small[["RNA"]] <- methods::as(pbmc_small[["RNA"]], "Assay5")
+  )
+  rna <- pbmc_small[["RNA"]]
+  counts <- SeuratObject::LayerData(rna, "counts")
+  SeuratObject::LayerData(rna, "ragged") <- counts[1:100, 1:40]
+  pbmc_small[["RNA"]] <- rna
+  expect_true(length(SeuratObject::Command(pbmc_small)) > 0L)
+
+  uri <- tempfile(pattern = SeuratObject::Project(pbmc_small))
+  expect_no_condition(uri <- write_soma(pbmc_small, uri))
+  expect_no_condition(experiment <- SOMAExperimentOpen(uri))
+  on.exit(experiment$close(), add = TRUE, after = FALSE)
+
+  # The ragged layer and command logs were written
+  ragged_hint <- .ragged_array_hint()
+  expect_equivalent(
+    experiment$ms$get("RNA")$X$get("ragged")$get_metadata(names(ragged_hint)),
+    ragged_hint[[1L]]
+  )
+  expect_true("seurat_commands" %in% experiment$get("uns")$names())
+  expect_setequal(
+    experiment$get("uns")$get("seurat_commands")$names(),
+    SeuratObject::Command(pbmc_small)
+  )
+
+  # Every member in the experiment is relative
+  relative <- members_are_relative(experiment)
+  expect_true(
+    all(c("ms/RNA/X/ragged", "uns/seurat_commands") %in% names(relative))
+  )
+  expect_identical(names(relative)[!relative], character())
+})
+
 test_that("Write Seurat with BPCells layers", {
   skip_if(!extended_tests() || covr_tests())
   skip_if_not_installed("SeuratObject", minimum_version = "5.0.2")

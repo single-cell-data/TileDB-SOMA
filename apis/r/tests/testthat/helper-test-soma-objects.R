@@ -557,3 +557,29 @@ create_and_populate_32bit_sparse_nd_array <- function(uri) {
 
   return(uri)
 }
+
+#' Recursively check whether the members of a SOMA collection are relative
+#'
+#' Walks a collection and all of its nested collections.
+#'
+#' @param collection A SOMA collection opened in read mode.
+#' @param prefix Path prefix used to label nested members.
+#'
+#' @return A named logical vector with one entry per member in the tree; names
+#' are the member paths (e.g. `ms/RNA/X/counts`).
+#'
+#' @noRd
+#'
+members_are_relative <- function(collection, prefix = NULL) {
+  stopifnot(inherits(collection, "SOMACollectionBase"))
+  res <- logical()
+  for (name in collection$names()) {
+    path <- paste(c(prefix, name), collapse = "/")
+    res[[path]] <- collection$is_relative(name)
+    member <- collection$get(name)
+    if (inherits(member, "SOMACollectionBase")) {
+      res <- c(res, members_are_relative(member, prefix = path))
+    }
+  }
+  res
+}
