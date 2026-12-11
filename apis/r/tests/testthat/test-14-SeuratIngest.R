@@ -629,3 +629,40 @@ test_that("Write Seurat with BPCells layers", {
     expect_identical(th, expected = "Matrix:dgCMatrix", info = lyr)
   }
 })
+
+test_that("Ragged array relative URIs (SOMA-906)", {
+  skip_if(!extended_tests())
+  skip_if_not_installed("tiledb", minimum_version = "0.34.0")
+  skip_if_not_installed("SeuratObject", minimum_version = "5.0.2")
+  op <- options(Seurat.object.assay.calcn = FALSE)
+  on.exit(options(op), add = TRUE, after = FALSE)
+  withr::local_options(Seurat.object.assay.calcn = FALSE)
+
+  # Create and write a ragged `Seurat` object
+  rna <- get_data("pbmc_small", package = "SeuratObject")[["RNA"]]
+  rna <- as(rna, "Assay5")
+  mat <- SeuratObject::LayerData(rna, "counts")
+  cells2 <- sprintf("%s.2", colnames(rna))
+  features2 <- sprintf("%s.2", rownames(rna))
+  layers <- list(
+    mat = mat,
+    cells2 = `colnames<-`(mat, cells2),
+    features2 = `rownames<-`(mat, features2),
+    c2f2 = `dimnames<-`(mat, list(features2, cells2))
+  )
+  expect_s4_class(
+    obj <- SeuratObject::CreateSeuratObject(SeuratObject::.CreateStdAssay(layers)),
+    "Seurat"
+  )
+  expect_no_condition(uri <- write_soma(obj, uri = tempfile("ragged-s3-")))
+
+  # Check that the ragged arrays are relative to their group
+  expect_s3_class(exp <- SOMAExperimentOpen(uri), "SOMAExperiment")
+  on.exit(exp$close(), add = TRUE, after = FALSE)
+  group_uri <- exp$ms$get("RNA")$X$uri
+  grp <- tiledb::tiledb_group(group_uri, "READ")
+  on.exit(tiledb::tiledb_group_close(grp), add = TRUE, after = FALSE)
+  for (nm in names(layers)) {
+    expect_true(tiledb::tiledb_group_is_relative(grp, nm), info = nm)
+  }
+})
