@@ -381,6 +381,30 @@ PlatformSchemaConfig platform_schema_config_from_tiledb(tiledb::ArraySchema tile
     return platform_config;
 }
 
+/**
+ * Default tile extent for each dimension of an NDArray.
+ *
+ * Reading a dense array requires space for a full tile from every overlapping
+ * fragment, regardless of the array shape. The number of cells in a tile is the
+ * product of the extents, so the dense default must shrink quickly as the number
+ * of dimensions grows.
+ */
+static int64_t default_nd_array_extent(bool is_sparse, size_t ndim) {
+    if (is_sparse) {
+        return 2048;
+    }
+    switch (ndim) {
+        case 1:
+            return 2048;
+        case 2:
+            return 512;
+        case 3:
+            return 128;
+        default:
+            return 4;
+    }
+}
+
 ArraySchema create_nd_array_schema(
     std::string_view soma_type,
     bool is_sparse,
@@ -391,7 +415,7 @@ ArraySchema create_nd_array_schema(
     std::optional<std::pair<uint64_t, uint64_t>> timestamp) {
     tiledb::ArraySchema schema = utils::create_base_tiledb_schema(ctx, platform_config, is_sparse, timestamp);
     tiledb::Domain domain(*ctx);
-    int64_t default_extent = is_sparse ? 2048 : std::max(2048 >> shape.size(), 4);
+    int64_t default_extent = default_nd_array_extent(is_sparse, shape.size());
 
     for (size_t i = 0; i < shape.size(); ++i) {
         if (shape[i] <= 0) {
