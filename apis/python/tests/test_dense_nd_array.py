@@ -647,3 +647,16 @@ def test_delete_cells_exception(tmp_path):
         assert array.mode == "d"
         with pytest.raises(NotImplementedError):
             array.delete_cells((slice(0, 10),))
+
+
+@pytest.mark.parametrize(
+    "shape,expected_extent",
+    [((10,), 2048), ((10, 10), 512), ((10, 10, 10), 128), ((4, 4, 4, 4), 4), ((2, 2, 2, 2, 2), 4)],
+)
+def test_default_tile_extents(tmp_path, shape, expected_extent):
+    uri = tmp_path.as_posix()
+    soma.DenseNDArray.create(uri, type=pa.float64(), shape=shape).close()
+
+    with soma.DenseNDArray.open(uri) as A:
+        dim_info = json.loads(A.schema_config_options().dims)
+    assert [int(dim_info[f"soma_dim_{i}"]["tile"]) for i in range(len(shape))] == [expected_extent] * len(shape)

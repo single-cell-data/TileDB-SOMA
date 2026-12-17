@@ -312,3 +312,40 @@ test_that("TileDBCreateOptions overrides", {
   expect_equal(length(tdco$attr_filters("soma_data_a")), 2)
   expect_equal(length(tdco$attr_filters("soma_data_b")), 0)
 })
+
+test_that("TileDBCreateOptions passes dimension tile extents to C++", {
+  skip_if_not_installed("jsonlite")
+
+  dims_json <- function(dims) {
+    cfg <- PlatformConfig$new()
+    cfg$set("tiledb", "create", "dims", dims)
+    tdco <- TileDBCreateOptions$new(cfg)
+    jsonlite::fromJSON(
+      tdco$to_list(build_filters = FALSE)$dims,
+      simplifyVector = FALSE
+    )
+  }
+
+  dims <- dims_json(list(
+    soma_dim_0 = list(tile = 6),
+    soma_dim_1 = list(filters = list()),
+    soma_dim_2 = list(filters = list("RLE", "ZSTD"), tile = 1e5),
+    soma_dim_3 = list(tile = bit64::as.integer64(7))
+  ))
+  expect_named(dims, sprintf("soma_dim_%i", 0:3))
+
+  # Options that are not set must be missing so that C++ uses its defaults
+  expect_named(dims$soma_dim_0, "tile")
+  expect_equal(dims$soma_dim_0$tile, 6)
+  expect_named(dims$soma_dim_1, "filters")
+  expect_length(dims$soma_dim_1$filters, 0L)
+  expect_length(dims$soma_dim_2$filters, 2L)
+  expect_equal(dims$soma_dim_2$tile, 1e5)
+  expect_equal(dims$soma_dim_3$tile, 7)
+
+  # Scientific notation would be read as floating point in C++
+  cfg <- PlatformConfig$new()
+  cfg$set("tiledb", "create", "dims", list(soma_dim_0 = list(tile = 1e5)))
+  json <- TileDBCreateOptions$new(cfg)$to_list(build_filters = FALSE)$dims
+  expect_match(json, "100000", fixed = TRUE)
+})

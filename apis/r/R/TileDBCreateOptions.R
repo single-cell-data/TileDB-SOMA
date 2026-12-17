@@ -312,12 +312,28 @@ TileDBCreateOptions <- R6::R6Class(
             if (i > 1) {
               json <- paste0(json, ",")
             }
-            json <- paste(json, sprintf(r"("%s": { "filters":)", nm))
+            # Only include options that were set; C++ applies its own default
+            # for any option that is missing.
+            members <- character()
             if ("filters" %in% names(elem)) {
               jsonflt <- private$.build_filters_json(elem[["filters"]])
-              json <- paste0(json, if (jsonflt == "") "[ ]" else jsonflt)
+              members <- c(
+                members,
+                paste0(r"("filters": )", if (jsonflt == "") "[ ]" else jsonflt)
+              )
             }
-            json <- paste(json, " }")
+            if (key == "dims" && !is.null(elem[["tile"]])) {
+              members <- c(
+                members,
+                paste0(r"("tile": )", private$.build_tile_json(elem[["tile"]]))
+              )
+            }
+            json <- paste0(
+              json,
+              sprintf(r"( "%s": { )", nm),
+              paste(members, collapse = ", "),
+              " }"
+            )
           }
           json <- paste(json, "}")
           # soma_trace(sprintf("[tdco::to_list] dim/attrs key %s -> %s", key, json))
@@ -414,6 +430,18 @@ TileDBCreateOptions <- R6::R6Class(
       }
       # soma_trace(sprintf("[.build_filters_json] res: %s", res))
       res
+    },
+
+    ## @param tile The tile extent of a dimension
+    ##
+    ## @return A string with the extent as a JSON number, not in scientific
+    ## notation
+    ##
+    .build_tile_json = function(tile) {
+      if (bit64::is.integer64(tile)) {
+        return(as.character(tile))
+      }
+      format(tile, scientific = FALSE, trim = TRUE, digits = 15L)
     },
 
     ## The `item` argument can either be a string, like "RLE" or a named list with

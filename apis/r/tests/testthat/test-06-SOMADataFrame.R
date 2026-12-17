@@ -1250,3 +1250,30 @@ test_that("defunct warning for domain=NULL", {
     soma_df <- SOMADataFrameCreate(uri, schema)
   )
 })
+
+test_that("SOMADataFrame tile extents", {
+  tile_extents <- function(platform_config) {
+    sdf <- SOMADataFrameCreate(
+      uri = withr::local_tempdir("soma-dataframe-tile-extent"),
+      schema = arrow::schema(
+        arrow::field("soma_joinid", arrow::int64(), nullable = FALSE),
+        arrow::field("i8", arrow::int8(), nullable = FALSE),
+        arrow::field("i32", arrow::int32(), nullable = FALSE)
+      ),
+      index_column_names = c("soma_joinid", "i8"),
+      domain = list(soma_joinid = c(0, 99), i8 = c(0, 9)),
+      platform_config = platform_config
+    )
+    on.exit(sdf$close(), add = TRUE, after = FALSE)
+    dims <- sdf$dimensions()
+    c(as.integer(dims$soma_joinid$tile), as.integer(dims$i8$tile))
+  }
+
+  # Defaults
+  expect_equal(tile_extents(NULL), c(2048L, 64L))
+
+  # Set by the user
+  cfg <- PlatformConfig$new()
+  cfg$set("tiledb", "create", "dims", list(soma_joinid = list(tile = 32)))
+  expect_equal(tile_extents(cfg), c(32L, 64L))
+})

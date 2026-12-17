@@ -56,6 +56,20 @@ SOMANDArrayBase <- R6::R6Class(
       # typed, queryable data structure.
       tiledb_create_options <- TileDBCreateOptions$new(platform_config)
 
+      # The tile extent of each dimension is the full shape of that dimension.
+      # Set it here, as otherwise C++ would use its own default. Any tile extent
+      # in the platform_config is ignored.
+      # https://github.com/single-cell-data/TileDB-SOMA/issues/2966
+      dims <- tiledb_create_options$get("dims", NULL) %||% list()
+      extents <- bit64::as.integer64(shape)
+      for (i in seq_along(extents)) {
+        dim_name <- sprintf("soma_dim_%d", i - 1L)
+        dim_options <- as.list(dims[[dim_name]])
+        dim_options[["tile"]] <- extents[i]
+        dims[[dim_name]] <- dim_options
+      }
+      tiledb_create_options$set("dims", dims)
+
       ## create array
       sparse <- if (inherits(self, "SOMASparseNDArray")) {
         TRUE
