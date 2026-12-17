@@ -303,3 +303,34 @@ test_that("SOMADenseNDArray timestamped ops", {
   dnda$close()
 })
 
+
+test_that("SOMADenseNDArray tile extents match the array shape", {
+  check_dims <- function(platform_config) {
+    dnda <- SOMADenseNDArrayCreate(
+      uri = withr::local_tempdir("somadensendarray-tile-extent"),
+      type = arrow::int32(),
+      shape = c(100, 30, 7),
+      platform_config = platform_config
+    )
+    on.exit(dnda$close(), add = TRUE, after = FALSE)
+    dims <- dnda$dimensions()
+    expect_equal(as.integer(dims$soma_dim_0$tile), 100L)
+    expect_equal(as.integer(dims$soma_dim_1$tile), 30L)
+    expect_equal(as.integer(dims$soma_dim_2$tile), 7L)
+    dims
+  }
+
+  check_dims(NULL)
+
+  # Other dimension options are kept
+  cfg <- PlatformConfig$new()
+  cfg$set(
+    "tiledb",
+    "create",
+    "dims",
+    list(soma_dim_0 = list(filters = list("RLE", "NONE")))
+  )
+  dims <- check_dims(cfg)
+  expect_length(dims$soma_dim_0$filters, n = 2L)
+  expect_equal(dims$soma_dim_0$filters[[1L]]$filter_type, "RLE")
+})
