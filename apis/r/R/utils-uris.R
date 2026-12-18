@@ -24,14 +24,14 @@ uri_scheme <- function(uri) {
 }
 
 #' Remove the scheme from a URI
+#'
+#' Only the leading scheme is removed, so the storage URI embedded in a TileDB
+#' Cloud creation URI (e.g. `tiledb://namespace/s3://bucket/name`) is kept.
+#'
 #' @noRd
 uri_scheme_remove <- function(uri) {
   stopifnot(is_scalar_character(uri))
-  uri_parts <- strsplit(uri, "://")[[1]]
-  if (length(uri_parts) == 1) {
-    return(uri)
-  }
-  uri_parts[[2]]
+  sub("^.*?://", "", uri, perl = TRUE)
 }
 
 #' Return a URI relative to a parent URI

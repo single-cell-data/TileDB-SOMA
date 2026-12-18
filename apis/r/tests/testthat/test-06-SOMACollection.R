@@ -415,6 +415,10 @@ test_that("SOMACollection$set() chooses relative or absolute by default", {
     collection$set(inside, name = "invalid", relative = "yes"),
     "'relative' must be TRUE, FALSE, or NULL"
   )
+  expect_error(
+    collection$set(inside, name = "invalid", relative = NA),
+    "'relative' must be TRUE, FALSE, or NULL"
+  )
   collection$close()
 
   collection <- SOMACollectionOpen(uri, mode = "READ")
