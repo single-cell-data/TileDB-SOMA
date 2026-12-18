@@ -20,6 +20,12 @@ test_that("Ingest Seurat object to cloud with write_soma", {
   exp <- SOMAExperimentOpen(uri)
   expect_true(exp$exists())
   expect_equivalent(exp$get_metadata("dataset_type"), "soma")
+
+  # TileDB Cloud does not support relative members, so every member in the
+  # experiment should be absolute
+  relative <- members_are_relative(exp)
+  expect_true(length(relative) > 0L)
+  expect_identical(names(relative)[relative], character())
   exp$close()
 
   # Access SOMA components from cloud experiment ----------------------------

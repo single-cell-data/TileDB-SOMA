@@ -44,5 +44,9 @@ test_that("SOMACollection member operations in cloud", {
   collection <- SOMACollectionOpen(uri, mode = "READ")
   expect_equal(collection$get("test_dataframe")$soma_type, "SOMADataFrame")
   expect_equal(collection$get("test_sparse")$soma_type, "SOMASparseNDArray")
+
+  # TileDB Cloud does not support relative members
+  expect_false(collection$is_relative("test_dataframe"))
+  expect_false(collection$is_relative("test_sparse"))
   collection$close()
 })
