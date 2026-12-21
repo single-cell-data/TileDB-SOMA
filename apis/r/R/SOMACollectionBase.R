@@ -105,10 +105,13 @@ SOMACollectionBase <- R6::R6Class(
     #' @param object SOMA object.
     #' @param name The name to use for the object; defaults to the basename of
     #' \code{object$uri}.
-    #' @param relative An optional logical value indicating whether the new
-    #' object's URI is relative to the collection's URI. If \code{NULL} (the
-    #' default), the object's URI is assumed to be relative unless it is a
-    #' \code{tiledb://} URI.
+    #' @param relative An optional logical value indicating whether to store
+    #' the new object's URI relative to the collection's URI. If \code{NULL}
+    #' (the default), the member is stored with a relative URI whenever the
+    #' object is located beneath the collection's URI, and with an absolute URI
+    #' otherwise; \code{tiledb://} URIs are always stored as absolute. If
+    #' \code{TRUE}, an error is raised when the object is not located beneath
+    #' the collection's URI.
     #'
     #' @return Invisibly returns \code{self}.
     #'
@@ -144,30 +147,25 @@ SOMACollectionBase <- R6::R6Class(
         )
       }
 
-      # Determine whether to use relative URI
-      relative <- relative %||% is_relative_uri(object$uri)
-      if (!(isTRUE(relative) || isFALSE(relative))) {
-        stop("'relative' must be TRUE or FALSE", call. = FALSE)
+      if (!(is.null(relative) || isTRUE(relative) || isFALSE(relative))) {
+        stop("'relative' must be TRUE, FALSE, or NULL", call. = FALSE)
       }
 
-      # Make the URI relative before adding it
-      uri <- if (relative) {
-        make_uri_relative(object$uri, self$uri)
-      } else {
-        object$uri
-      }
+      # Store the member relative to the collection when it is located beneath
+      # it, otherwise as absolute; see member_uri() for details
+      member <- member_uri(object$uri, self$uri, relative = relative)
 
       soma_debug(sprintf(
         "[SOMACollectionBase$set] '%s' uri %s relative %s",
         name,
-        uri,
-        relative
+        member$uri,
+        member$relative
       ))
 
       soma_group_set(
         group = private$.handle,
-        uri = uri,
-        uri_type_int = 0, # -> use 'automatic' as opposed to 'relative' or 'absolute'
+        uri = member$uri,
+        uri_type_int = if (member$relative) 2L else 1L, # 'relative' or 'absolute'
         name = name,
         soma_type = ifelse(
           test = inherits(object, "SOMACollectionBase"),

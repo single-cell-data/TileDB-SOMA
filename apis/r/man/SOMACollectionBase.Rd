@@ -154,10 +154,13 @@ add an object with a key that already exists will raise an error.
 \item{\code{name}}{The name to use for the object; defaults to the basename of
 \code{object$uri}.}
 
-\item{\code{relative}}{An optional logical value indicating whether the new
-object's URI is relative to the collection's URI. If \code{NULL} (the
-default), the object's URI is assumed to be relative unless it is a
-\code{tiledb://} URI.}
+\item{\code{relative}}{An optional logical value indicating whether to store
+the new object's URI relative to the collection's URI. If \code{NULL}
+(the default), the member is stored with a relative URI whenever the
+object is located beneath the collection's URI, and with an absolute URI
+otherwise; \code{tiledb://} URIs are always stored as absolute. If
+\code{TRUE}, an error is raised when the object is not located beneath
+the collection's URI.}
 }
 \if{html}{\out{</div>}}
 }

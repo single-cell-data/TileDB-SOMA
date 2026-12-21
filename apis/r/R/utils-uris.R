@@ -24,14 +24,14 @@ uri_scheme <- function(uri) {
 }
 
 #' Remove the scheme from a URI
+#'
+#' Only the leading scheme is removed, so the storage URI embedded in a TileDB
+#' Cloud creation URI (e.g. `tiledb://namespace/s3://bucket/name`) is kept.
+#'
 #' @noRd
 uri_scheme_remove <- function(uri) {
   stopifnot(is_scalar_character(uri))
-  uri_parts <- strsplit(uri, "://")[[1]]
-  if (length(uri_parts) == 1) {
-    return(uri)
-  }
-  uri_parts[[2]]
+  sub("^.*?://", "", uri, perl = TRUE)
 }
 
 #' Return a URI relative to a parent URI
@@ -72,6 +72,66 @@ make_uri_relative <- function(uri, relative_to) {
     path = uri_scheme_remove(uri),
     start = uri_scheme_remove(relative_to)
   )
+}
+
+#' Check whether a URI is located beneath a parent URI
+#'
+#' URIs without a scheme are treated as `file://` URIs.
+#'
+#' @param uri,parent Scalar character URIs.
+#'
+#' @return `TRUE` if `uri` shares a scheme with `parent` and is located beneath
+#' it, otherwise `FALSE`.
+#'
+#' @noRd
+#'
+uri_has_parent <- function(uri, parent) {
+  stopifnot(is_scalar_character(uri), is_scalar_character(parent))
+  identical(uri_scheme(uri) %||% "file", uri_scheme(parent) %||% "file") &&
+    fs::path_has_parent(uri_scheme_remove(uri), uri_scheme_remove(parent))
+}
+
+#' Determine the URI used to store a collection member
+#'
+#' Implements the URI logic for `SOMACollectionBase$set()`, matching
+#' `SOMAGroup.set()` in the Python API.
+#'
+#' @param uri URI of the member object.
+#' @param parent_uri URI of the parent collection.
+#' @param relative `NULL`, `TRUE`, or `FALSE`. If `NULL`, the member is stored
+#' relative to `parent_uri` when it is located beneath it, and absolute
+#' otherwise; `tiledb://` URIs are always stored as absolute. If `TRUE`, an
+#' error is raised when `uri` is not located beneath `parent_uri`.
+#'
+#' @return A list with `uri`, the URI to store, and `relative`, a logical
+#' indicating whether `uri` is relative to `parent_uri`.
+#'
+#' @noRd
+#'
+member_uri <- function(uri, parent_uri, relative = NULL) {
+  stopifnot(
+    is_scalar_character(uri),
+    is_scalar_character(parent_uri),
+    "'relative' must be TRUE, FALSE, or NULL" = is.null(relative) ||
+      isTRUE(relative) ||
+      isFALSE(relative)
+  )
+
+  # TileDB Cloud (v2) does not use relative URIs
+  if (is.null(relative) && identical(uri_scheme(uri), "tiledb")) {
+    relative <- FALSE
+  }
+
+  # An explicit `relative = TRUE` lets make_uri_relative() raise the error
+  # when a relative URI is not possible
+  if (isTRUE(relative) || (is.null(relative) && uri_has_parent(uri, parent_uri))) {
+    return(list(
+      uri = as.character(make_uri_relative(uri, parent_uri)),
+      relative = TRUE
+    ))
+  }
+
+  list(uri = uri, relative = FALSE)
 }
 
 #' Detects whether a provided URI is a child relative URI to the parent.
