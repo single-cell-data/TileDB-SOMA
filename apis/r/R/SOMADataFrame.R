@@ -92,6 +92,17 @@ SOMADataFrame <- R6::R6Class(
         getOption("tiledbsoma.write_soma.internal", default = FALSE)
       )
 
+      # The tile extent of 8-bit index columns is always 64
+      dims <- tiledb_create_options$get("dims", NULL) %||% list()
+      for (name in index_column_names) {
+        if ((schema$GetFieldByName(name)$type$bit_width %||% 0L) == 8L) {
+          dim_options <- as.list(dims[[name]])
+          dim_options[["tile"]] <- 64L
+          dims[[name]] <- dim_options
+        }
+      }
+      tiledb_create_options$set("dims", dims)
+
       ## we need a schema pointer to transfer the schema information
       nasp <- nanoarrow::nanoarrow_allocate_schema()
       schema$export_to_c(nasp)

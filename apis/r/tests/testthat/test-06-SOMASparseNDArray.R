@@ -672,3 +672,34 @@ test_that("SOMASparseNDArray compatibility with shape >= 2^31 - 1", {
   expect_identical(dim(mat), as.integer(c(2^31 - 1, 2^31 - 1)))
   expect_length(mat@i, 2)
 })
+
+test_that("SOMASparseNDArray tile extents match the array shape", {
+  check_dims <- function(platform_config) {
+    snda <- SOMASparseNDArrayCreate(
+      uri = withr::local_tempdir("somasparsendarray-tile-extent"),
+      type = arrow::int32(),
+      shape = c(100, 30, 7),
+      platform_config = platform_config
+    )
+    on.exit(snda$close(), add = TRUE, after = FALSE)
+    dims <- snda$dimensions()
+    expect_equal(as.integer(dims$soma_dim_0$tile), 100L)
+    expect_equal(as.integer(dims$soma_dim_1$tile), 30L)
+    expect_equal(as.integer(dims$soma_dim_2$tile), 7L)
+    dims
+  }
+
+  check_dims(NULL)
+
+  # Other dimension options are kept
+  cfg <- PlatformConfig$new()
+  cfg$set(
+    "tiledb",
+    "create",
+    "dims",
+    list(soma_dim_0 = list(filters = list("RLE", "NONE")))
+  )
+  dims <- check_dims(cfg)
+  expect_length(dims$soma_dim_0$filters, n = 2L)
+  expect_equal(dims$soma_dim_0$filters[[1L]]$filter_type, "RLE")
+})
