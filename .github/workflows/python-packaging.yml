@@ -113,7 +113,7 @@ jobs:
           pip list
 
       - name: Build wheels
-        uses: pypa/cibuildwheel@v4.3.5
+        uses: pypa/cibuildwheel@v4.4.0
         with:
           package-dir: apis/python/
           output-dir: wheelhouse
